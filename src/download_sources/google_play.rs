@@ -12,6 +12,7 @@ use crate::util::progress_bar::progress_wrapper;
 
 pub async fn download_apps(
     apps: Vec<(String, Option<String>)>,
+    version_code: u64,
     parallel: usize,
     sleep_duration: u64,
     email: &str,
@@ -84,43 +85,45 @@ pub async fn download_apps(
             let mp_log = Rc::clone(&mp);
 
             async move {
-                if app_version.is_none() {
-                    mp_log.suspend(|| println!("Downloading {}...", app_id));
-                    if sleep_duration > 0 {
-                        sleep(TokioDuration::from_millis(sleep_duration)).await;
+                mp_log.suspend(|| println!("Downloading {}...", app_id));
+                if sleep_duration > 0 {
+                    sleep(TokioDuration::from_millis(sleep_duration)).await;
+                }
+
+                let mut version_option = Some(version_code as i64);
+                if version_code == 0 {
+                    version_option = None
+                }
+
+                match gpa.download(&app_id, version_option, split_apk, include_dex_metadata, include_additional_files, Path::new(outpath), Some(&progress_wrapper(mp_dl1))).await {
+                    Ok(_) => mp_log.suspend(|| println!("{} downloaded successfully!", app_id)),
+                    Err(err) if matches!(err.kind(), GpapiErrorKind::FileExists) => {
+                        mp_log.println(format!("File already exists for {}. Skipping...", app_id)).unwrap();
                     }
-                    match gpa.download(&app_id, None, split_apk, include_dex_metadata, include_additional_files, Path::new(outpath), Some(&progress_wrapper(mp_dl1))).await {
-                        Ok(_) => mp_log.suspend(|| println!("{} downloaded successfully!", app_id)),
-                        Err(err) if matches!(err.kind(), GpapiErrorKind::FileExists) => {
-                            mp_log.println(format!("File already exists for {}. Skipping...", app_id)).unwrap();
-                        }
-                        Err(err) if matches!(err.kind(), GpapiErrorKind::DirectoryExists) => {
-                            mp_log.println(format!("Split APK directory already exists for {}. Skipping...", app_id)).unwrap();
-                        }
-                        Err(err) if matches!(err.kind(), GpapiErrorKind::InvalidApp) => {
-                            mp_log.println(format!("Invalid app response for {}. Skipping...", app_id)).unwrap();
-                        }
-                        Err(err) if matches!(err.kind(), GpapiErrorKind::PermissionDenied) => {
-                            mp_log.println(format!("Permission denied when attempting to write file for {}. Skipping...", app_id)).unwrap();
-                        }
-                        Err(_) => {
-                            mp_log.println(format!("An error has occurred attempting to download {}.  Retry #1...", app_id)).unwrap();
-                            match gpa.download(&app_id, None, split_apk, include_dex_metadata, include_additional_files, Path::new(outpath), Some(&progress_wrapper(mp_dl2))).await {
-                                Ok(_) => mp_log.suspend(|| println!("{} downloaded successfully!", app_id)),
-                                Err(_) => {
-                                    mp_log.println(format!("An error has occurred attempting to download {}.  Retry #2...", app_id)).unwrap();
-                                    match gpa.download(&app_id, None, split_apk, include_dex_metadata, include_additional_files, Path::new(outpath), Some(&progress_wrapper(mp_dl3))).await {
-                                        Ok(_) => mp_log.suspend(|| println!("{} downloaded successfully!", app_id)),
-                                        Err(_) => {
-                                            mp_log.println(format!("An error has occurred attempting to download {}. Skipping...", app_id)).unwrap();
-                                        }
+                    Err(err) if matches!(err.kind(), GpapiErrorKind::DirectoryExists) => {
+                        mp_log.println(format!("Split APK directory already exists for {}. Skipping...", app_id)).unwrap();
+                    }
+                    Err(err) if matches!(err.kind(), GpapiErrorKind::InvalidApp) => {
+                        mp_log.println(format!("Invalid app response for {}. Skipping...", app_id)).unwrap();
+                    }
+                    Err(err) if matches!(err.kind(), GpapiErrorKind::PermissionDenied) => {
+                        mp_log.println(format!("Permission denied when attempting to write file for {}. Skipping...", app_id)).unwrap();
+                    }
+                    Err(_) => {
+                        mp_log.println(format!("An error has occurred attempting to download {}.  Retry #1...", app_id)).unwrap();
+                        match gpa.download(&app_id, None, split_apk, include_dex_metadata, include_additional_files, Path::new(outpath), Some(&progress_wrapper(mp_dl2))).await {
+                            Ok(_) => mp_log.suspend(|| println!("{} downloaded successfully!", app_id)),
+                            Err(_) => {
+                                mp_log.println(format!("An error has occurred attempting to download {}.  Retry #2...", app_id)).unwrap();
+                                match gpa.download(&app_id, None, split_apk, include_dex_metadata, include_additional_files, Path::new(outpath), Some(&progress_wrapper(mp_dl3))).await {
+                                    Ok(_) => mp_log.suspend(|| println!("{} downloaded successfully!", app_id)),
+                                    Err(_) => {
+                                        mp_log.println(format!("An error has occurred attempting to download {}. Skipping...", app_id)).unwrap();
                                     }
                                 }
                             }
                         }
                     }
-                } else {
-                    mp_log.println(format!("Specific versions can not be downloaded from Google Play ({}@{}). Skipping...", app_id, app_version.unwrap())).unwrap();
                 }
             }
         })
