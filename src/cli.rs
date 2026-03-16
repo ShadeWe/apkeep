@@ -71,6 +71,15 @@ pub fn app() -> Command {
                 .required(false),
         )
         .arg(
+            Arg::new("max_size")
+                .help("Maximum size of the app, in MiB")
+                .short('q')
+                .long("max-size")
+                .action(ArgAction::Set)
+                .value_parser(value_parser!(f64))
+                .required(false),
+        )
+        .arg(
             Arg::new("version_field")
                 .help("CSV field containing versions (used only if CSV is specified)")
                 .short('v')

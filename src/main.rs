@@ -318,6 +318,11 @@ async fn main() {
                     version_code = version_code_value;
                 }
 
+                let mut max_size: f64 = 0.0;
+                if let Some(&max_size_value) = matches.get_one::<f64>("max_size") {
+                    max_size = max_size_value;
+                }
+
                 if email.is_some() && oauth_token.is_some() {
                     google_play::request_aas_token(
                         &email.unwrap(),
@@ -373,6 +378,7 @@ async fn main() {
                     google_play::download_apps(
                         list,
                         version_code,
+                        max_size,
                         parallel,
                         sleep_duration,
                         &email.unwrap(),

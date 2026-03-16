@@ -8,11 +8,12 @@ use gpapi::Gpapi;
 use indicatif::MultiProgress;
 use tokio::time::{sleep, Duration as TokioDuration};
 
-use crate::util::progress_bar::progress_wrapper;
+use crate::util::progress_bar::{progress_wrapper, progress_wrapper_with_size_check};
 
 pub async fn download_apps(
     apps: Vec<(String, Option<String>)>,
     version_code: u64,
+    max_size: f64,
     parallel: usize,
     sleep_duration: u64,
     email: &str,
@@ -89,13 +90,11 @@ pub async fn download_apps(
                 if sleep_duration > 0 {
                     sleep(TokioDuration::from_millis(sleep_duration)).await;
                 }
-
                 let mut version_option = Some(version_code as i64);
                 if version_code == 0 {
                     version_option = None
                 }
-
-                match gpa.download(&app_id, version_option, split_apk, include_dex_metadata, include_additional_files, Path::new(outpath), Some(&progress_wrapper(mp_dl1))).await {
+                match gpa.download(&app_id, version_option, split_apk, include_dex_metadata, include_additional_files, Path::new(outpath), Some(&progress_wrapper_with_size_check(mp_dl1, max_size))).await {
                     Ok(_) => mp_log.suspend(|| println!("{} downloaded successfully!", app_id)),
                     Err(err) if matches!(err.kind(), GpapiErrorKind::FileExists) => {
                         mp_log.println(format!("File already exists for {}. Skipping...", app_id)).unwrap();
